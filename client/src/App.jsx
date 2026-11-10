@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import Login from "./components/auth/Login";
+import Register from "./components/auth/Register";
 import Navbar from "./components/navbar/navbar";
 import Home from "./components/home/Home";
 import Dashboard from "./components/dashboard/Dashboard";
@@ -10,6 +12,7 @@ import "./App.css";
 
 function App() {
     const [page, setPage] = useState("home");
+
     const [isLoggedIn, setIsLoggedIn] = useState(
         !!localStorage.getItem("token")
     );
@@ -29,6 +32,7 @@ function App() {
 
     const navigate = (targetPage) => {
         setPage(targetPage);
+
         window.scrollTo({
             top: 0,
             behavior: "smooth"
@@ -47,8 +51,19 @@ function App() {
             <main>
 
                 {page === "home" && (
-                    <Home
-                        onNavigate={navigate}
+                    <Home onNavigate={navigate} />
+                )}
+
+                {page === "login" && (
+                    <Login
+                        onLoginSuccess={handleLoginSuccess}
+                        onRegister={() => navigate("register")}
+                    />
+                )}
+
+                {page === "register" && (
+                    <Register
+                        onLoginClick={() => navigate("login")}
                     />
                 )}
 
@@ -59,32 +74,20 @@ function App() {
                     />
                 )}
 
-                {page === "services" && (
-                    <Services
-                        onNavigate={navigate}
-                    />
-                )}
-
                 {page === "tasks" && isLoggedIn && (
                     <TaskManagement />
                 )}
 
-                {page === "login" && (
-                    <LoginPage
-                        onLoginSuccess={handleLoginSuccess}
-                        onNavigate={navigate}
-                    />
-                )}
-                {page === "register" && (
-                     <RegisterPage />
-   )} 
-
-                {page === "contact" && (
-                    <ContactPage />
+                {page === "services" && (
+                    <Services />
                 )}
 
                 {page === "about" && (
                     <AboutPage />
+                )}
+
+                {page === "contact" && (
+                    <ContactPage />
                 )}
 
             </main>
@@ -94,156 +97,9 @@ function App() {
 }
 
 
-/* ============================= */
-/* LOGIN PAGE */
-/* ============================= */
-
-function LoginPage({ onLoginSuccess, onNavigate }) {
-
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
-
-    const handleLogin = async (e) => {
-        e.preventDefault();
-
-        setError("");
-        setLoading(true);
-
-        try {
-
-            const response = await fetch(
-                "http://localhost:5000/api/auth/login",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        email,
-                        password
-                    })
-                }
-            );
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    data.message || "Login failed"
-                );
-            }
-
-            localStorage.setItem(
-                "token",
-                data.token
-            );
-
-            localStorage.setItem(
-                "user",
-                JSON.stringify(data.user)
-            );
-
-            onLoginSuccess();
-
-        } catch (error) {
-
-            console.error(error);
-
-            setError(
-                error.message ||
-                "Unable to connect to the server"
-            );
-
-        } finally {
-
-            setLoading(false);
-
-        }
-    };
-
-    return (
-        <section className="auth-page">
-
-            <div className="auth-card">
-
-                <div className="auth-icon">
-                    ✓
-                </div>
-
-                <h1>Welcome Back</h1>
-
-                <p>
-                    Login to manage your tasks
-                </p>
-
-                {error && (
-                    <div className="error-message">
-                        ! {error}
-                    </div>
-                )}
-
-                <form onSubmit={handleLogin}>
-
-                    <label>Email</label>
-
-                    <input
-                        type="email"
-                        placeholder="Enter your email"
-                        value={email}
-                        onChange={(e) =>
-                            setEmail(e.target.value)
-                        }
-                        required
-                    />
-
-                    <label>Password</label>
-
-                    <input
-                        type="password"
-                        placeholder="Enter your password"
-                        value={password}
-                        onChange={(e) =>
-                            setPassword(e.target.value)
-                        }
-                        required
-                    />
-
-                    <button
-                        className="primary-button"
-                        type="submit"
-                        disabled={loading}
-                    >
-                        {loading ? "Logging in..." : "Login"}
-                    </button>
-
-                </form>
-
-                <p className="auth-link">
-                    Don't have an account?
-                    <button
-                        onClick={() =>
-                            onNavigate("register")
-                        }
-                    >
-                        Create one
-                    </button>
-                </p>
-
-            </div>
-
-        </section>
-    );
-}
-
-
-/* ============================= */
 /* ABOUT PAGE */
-/* ============================= */
 
 function AboutPage() {
-
     return (
         <section className="simple-page">
 
@@ -268,9 +124,7 @@ function AboutPage() {
                 <div className="info-card">
                     <div className="info-icon">🔐</div>
 
-                    <h2>
-                        Secure Authentication
-                    </h2>
+                    <h2>Secure Authentication</h2>
 
                     <p>
                         Students can register and securely
@@ -281,27 +135,11 @@ function AboutPage() {
                 <div className="info-card">
                     <div className="info-icon">✓</div>
 
-                    <h2>
-                        Task Organization
-                    </h2>
+                    <h2>Task Organization</h2>
 
                     <p>
                         Create, update, delete, and complete
                         academic tasks in an organized way.
-                    </p>
-                </div>
-
-                <div className="info-card">
-                    <div className="info-icon">📊</div>
-
-                    <h2>
-                        Progress Tracking
-                    </h2>
-
-                    <p>
-                        Keep track of pending and completed
-                        tasks and understand your academic
-                        progress.
                     </p>
                 </div>
 
@@ -312,12 +150,9 @@ function AboutPage() {
 }
 
 
-/* ============================= */
 /* CONTACT PAGE */
-/* ============================= */
 
 function ContactPage() {
-
     return (
         <section className="simple-page contact-page">
 
@@ -350,68 +185,6 @@ function ContactPage() {
                         We're here to help you.
                     </p>
                 </div>
-
-            </div>
-
-        </section>
-    );
-}
-
-
-/* ============================= */
-/* REGISTER PAGE */
-/* ============================= */
-
-function RegisterPage() {
-
-    return (
-        <section className="auth-page">
-
-            <div className="auth-card">
-
-                <div className="auth-icon">
-                    +
-                </div>
-
-                <h1>
-                    Create Account
-                </h1>
-
-                <p>
-                    Create your student account
-                </p>
-
-                <form>
-
-                    <label>Name</label>
-
-                    <input
-                        type="text"
-                        placeholder="Enter your name"
-                    />
-
-                    <label>Email</label>
-
-                    <input
-                        type="email"
-                        placeholder="Enter your email"
-                    />
-
-                    <label>Password</label>
-
-                    <input
-                        type="password"
-                        placeholder="Enter your password"
-                    />
-
-                    <button
-                        type="button"
-                        className="primary-button"
-                    >
-                        Create Account
-                    </button>
-
-                </form>
 
             </div>
 

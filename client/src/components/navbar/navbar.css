@@ -1,17 +1,20 @@
+/* =====================================
+   NAVBAR
+===================================== */
+
 .navbar {
     width: 100%;
-    height: 86px;
+    min-height: 86px;
+    padding: 12px 35px;
+    box-sizing: border-box;
 
     display: flex;
     align-items: center;
     justify-content: space-between;
-
-    padding: 0 55px;
+    gap: 25px;
 
     background: #F7F3EA;
-
     border-bottom: 1px solid #D9DED6;
-
     box-shadow: 0 3px 12px rgba(20, 60, 50, 0.06);
 
     position: sticky;
@@ -19,81 +22,73 @@
     z-index: 1000;
 }
 
-
 /* BRAND */
 
 .navbar-brand {
     display: flex;
     align-items: center;
-    gap: 16px;
-
+    gap: 14px;
+    flex-shrink: 0;
     cursor: pointer;
 }
 
 .brand-short {
     color: #91A5B5;
-    font-size: 22px;
-    font-weight: 500;
+    font-size: 23px;
+    font-weight: 600;
 }
 
 .navbar-brand h2 {
     margin: 0;
-
     color: #0E3F37;
-
-    font-size: 24px;
+    font-size: 21px;
     font-weight: 700;
+    line-height: 1.2;
 }
 
 .navbar-brand span {
     display: block;
-
     color: #6D8490;
-
-    font-size: 13px;
-    margin-top: 1px;
+    font-size: 12px;
+    margin-top: 5px;
 }
 
-
-/* NAV LINKS */
+/* NAVIGATION LINKS */
 
 .navbar-links {
     display: flex;
     align-items: center;
-    gap: 28px;
+    justify-content: flex-end;
+    gap: 18px;
+    flex-wrap: nowrap;
+    min-width: 0;
 }
 
 .navbar-links button {
+    padding: 9px 3px;
     border: none;
     background: transparent;
 
     color: #073C35;
-
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
 
+    white-space: nowrap;
     cursor: pointer;
-
-    padding: 9px 4px;
-
     transition: 0.25s ease;
 }
 
 .navbar-links button:hover {
     color: #B99435;
-
     transform: translateY(-1px);
 }
-
 
 /* LOGIN */
 
 .navbar-links .nav-login {
-    padding: 9px 22px;
-
+    padding: 10px 20px;
     border: 1px solid #B99435;
     border-radius: 9px;
-
     color: #073C35;
 }
 
@@ -102,20 +97,12 @@
     color: white;
 }
 
-
 /* DASHBOARD */
 
-.nav-dashboard:hover {
-    color: #4F7D70 !important;
-}
-
-
-/* TASKS */
-
+.nav-dashboard:hover,
 .nav-task:hover {
     color: #4F7D70 !important;
 }
-
 
 /* LOGOUT */
 
@@ -127,28 +114,47 @@
     color: #C53F3F !important;
 }
 
+/* =====================================
+   RESPONSIVE NAVBAR
+===================================== */
 
-/* RESPONSIVE */
-
-@media (max-width: 900px) {
+@media (max-width: 1050px) {
 
     .navbar {
-        padding: 0 25px;
-    }
-
-    .navbar-brand h2 {
-        font-size: 19px;
-    }
-
-    .navbar-brand span {
-        font-size: 11px;
+        padding: 12px 20px;
+        gap: 15px;
     }
 
     .navbar-links {
-        gap: 14px;
+        gap: 12px;
     }
 
     .navbar-links button {
-        font-size: 14px;
+        font-size: 13px;
+    }
+
+    .navbar-brand h2 {
+        font-size: 18px;
+    }
+}
+
+@media (max-width: 750px) {
+
+    .navbar {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 15px 20px;
+        gap: 12px;
+    }
+
+    .navbar-links {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 8px 15px;
+    }
+
+    .navbar-links button {
+        font-size: 13px;
     }
 }

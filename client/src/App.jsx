@@ -63,6 +63,7 @@ function App() {
 
                 {page === "register" && (
                     <Register
+                        onRegisterSuccess={() => navigate("login")}
                         onLoginClick={() => navigate("login")}
                     />
                 )}

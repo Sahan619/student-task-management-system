@@ -1,0 +1,76 @@
+pipeline {
+    agent {
+        label 'rootless-docker'
+    }
+
+    environment {
+        COMPOSE_PROJECT_NAME = 'student-management'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/Sahan619/student-task-management-system.git'
+            }
+        }
+
+        stage('Backend Test') {
+            steps {
+                dir('server') {
+                    sh 'npm ci'
+                    sh 'npm test'
+                }
+            }
+        }
+
+        stage('Frontend Build') {
+            steps {
+                dir('client') {
+                    sh 'npm ci'
+                    sh 'npm run build'
+                }
+            }
+        }
+
+        stage('Prepare Environment') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'mysql-root-password', variable: 'MYSQL_ROOT_PASSWORD'),
+                    string(credentialsId: 'jwt-secret', variable: 'JWT_SECRET')
+                ]) {
+                    sh '''
+                        umask 077
+                        printf 'MYSQL_ROOT_PASSWORD=%s\\nJWT_SECRET=%s\\n' \
+                        "$MYSQL_ROOT_PASSWORD" "$JWT_SECRET" > .env
+                    '''
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh 'docker compose build'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh 'docker compose up -d'
+            }
+        }
+
+        stage('Verify') {
+            steps {
+                sh 'docker compose ps'
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'rm -f .env'
+        }
+    }
+}

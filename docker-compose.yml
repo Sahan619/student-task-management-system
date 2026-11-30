@@ -28,7 +28,7 @@ services:
       DB_PORT: 3306
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment}
     ports:
-      - "5000:5000"
+      - "5001:5000"
     depends_on:
       database:
         condition: service_healthy

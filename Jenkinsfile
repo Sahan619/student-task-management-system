@@ -3,6 +3,10 @@ pipeline {
         label 'rootless-docker'
     }
 
+    options {
+        skipDefaultCheckout(true)
+    }
+
     environment {
         COMPOSE_PROJECT_NAME = 'student-management'
     }
@@ -18,19 +22,23 @@ pipeline {
 
         stage('Backend Test') {
             steps {
-                dir('server') {
-                    sh 'npm ci'
-                    sh 'npm test'
-                }
+                sh '''
+                    docker run --rm \
+                    -v "$WORKSPACE/server:/app" \
+                    -w /app node:22-alpine \
+                    sh -c "npm ci && npm test"
+                '''
             }
         }
 
         stage('Frontend Build') {
             steps {
-                dir('client') {
-                    sh 'npm ci'
-                    sh 'npm run build'
-                }
+                sh '''
+                    docker run --rm \
+                    -v "$WORKSPACE/client:/app" \
+                    -w /app node:22-alpine \
+                    sh -c "npm ci && npm run build"
+                '''
             }
         }
 

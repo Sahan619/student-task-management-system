@@ -17,6 +17,7 @@ services:
       retries: 10
 
   backend:
+    image: prabodha01/student-management-backend:latest
     build: ./server
     restart: unless-stopped
     environment:
@@ -34,6 +35,7 @@ services:
         condition: service_healthy
 
   frontend:
+    image: prabodha01/student-management-frontend:latest
     build: ./client
     restart: unless-stopped
     environment:

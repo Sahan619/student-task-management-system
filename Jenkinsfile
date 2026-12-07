@@ -50,7 +50,7 @@ pipeline {
                 ]) {
                     sh '''
                         umask 077
-                        printf 'MYSQL_ROOT_PASSWORD=%s\\nJWT_SECRET=%s\\n' \
+	                        printf 'MYSQL_ROOT_PASSWORD=%s\\nJWT_SECRET=%s\\n' \
                         "$MYSQL_ROOT_PASSWORD" "$JWT_SECRET" > .env
                     '''
                 }
@@ -62,7 +62,29 @@ pipeline {
                 sh 'docker compose build'
             }
         }
+	        stage('Push Images to Docker Hub') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKERHUB_USERNAME',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set +x
 
+                        echo "$DOCKERHUB_TOKEN" | docker login \
+                            -u "$DOCKERHUB_USERNAME" \
+                            --password-stdin
+
+                        docker compose push backend frontend
+
+                        docker logout
+                    '''
+                }
+            }
+        }
         stage('Deploy') {
             steps {
                 sh 'docker compose up -d'

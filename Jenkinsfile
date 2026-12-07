@@ -50,7 +50,7 @@ pipeline {
                 ]) {
                     sh '''
                         umask 077
-	                        printf 'MYSQL_ROOT_PASSWORD=%s\\nJWT_SECRET=%s\\n' \
+	                printf 'MYSQL_ROOT_PASSWORD=%s\\nJWT_SECRET=%s\\n' \
                         "$MYSQL_ROOT_PASSWORD" "$JWT_SECRET" > .env
                     '''
                 }

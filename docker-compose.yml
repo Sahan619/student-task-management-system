@@ -6,7 +6,7 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in your environment}
       MYSQL_DATABASE: student_task_management
     ports:
-      - "3307:3306"
+      - "3308:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -17,6 +17,7 @@ services:
       retries: 10
 
   backend:
+    image: prabodha01/student-management-backend:latest
     build: ./server
     restart: unless-stopped
     environment:
@@ -29,18 +30,19 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
     ports:
-      - "5000:5000"
+      - "5001:5000"
     depends_on:
       database:
         condition: service_healthy
 
   frontend:
+    image: prabodha01/student-management-frontend:latest
     build: ./client
     restart: unless-stopped
     environment:
       VITE_API_PROXY_TARGET: http://backend:5000
     ports:
-      - "5173:5173"
+      - "5174:5173"
     depends_on:
       - backend
 

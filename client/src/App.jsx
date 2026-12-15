@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import Login from "./components/auth/Login";
 import Register from "./components/auth/Register";
@@ -6,16 +6,27 @@ import Navbar from "./components/navbar/navbar";
 import Home from "./components/home/Home";
 import Dashboard from "./components/dashboard/Dashboard";
 import Services from "./components/services/Services";
-import TaskManagement from "./components/tasks/TaskManagement";
+import Planner from "./components/planner/Planner";
+import { request } from "./components/planner/api";
 
 import "./App.css";
 
 function App() {
-    const [page, setPage] = useState("home");
+    const [page, setPage] = useState(() => localStorage.getItem("token") ? "dashboard" : "home");
 
     const [isLoggedIn, setIsLoggedIn] = useState(
         !!localStorage.getItem("token")
     );
+
+    const [profile, setProfile] = useState(null);
+    const [profileError, setProfileError] = useState("");
+    const [profileAttempt, setProfileAttempt] = useState(0);
+    const applyProfile = useCallback(data => {
+        setProfile(data);
+        localStorage.setItem("user", JSON.stringify({ id: data.id, name: data.name, email: data.email }));
+    }, []);
+    const [taskFilter, setTaskFilter] = useState("all");
+    const [focusTaskForm, setFocusTaskForm] = useState(false);
 
     const handleLoginSuccess = () => {
         setIsLoggedIn(true);
@@ -26,11 +37,26 @@ function App() {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
 
+        setProfile(null);
+        setProfileError("");
         setIsLoggedIn(false);
         setPage("home");
     }, []);
 
-    const navigate = (targetPage) => {
+    useEffect(() => {
+        if (!isLoggedIn) return;
+        const c = new AbortController();
+        request("/workspace/profile", { signal: c.signal, onLogout: handleLogout }).then(data => {
+            if (!c.signal.aborted) { applyProfile(data); setProfileError(""); }
+        }).catch(err => { if (!c.signal.aborted) setProfileError(err.message); });
+        return () => c.abort();
+    }, [isLoggedIn, profileAttempt, handleLogout, applyProfile]);
+    useEffect(() => {
+        document.documentElement.dataset.theme = isLoggedIn && profile?.theme === "dark" ? "dark" : "light";
+    }, [isLoggedIn, profile?.theme]);
+
+    const navigate = (targetPage, filter = "all", focusForm = false) => {
+        if (targetPage === "tasks") { setTaskFilter(filter); setFocusTaskForm(focusForm); }
         setPage(targetPage);
 
         window.scrollTo({
@@ -44,6 +70,7 @@ function App() {
 
             <Navbar
                 isLoggedIn={isLoggedIn}
+                currentPage={page}
                 onNavigate={navigate}
                 onLogout={handleLogout}
             />
@@ -51,7 +78,7 @@ function App() {
             <main>
 
                 {page === "home" && (
-                    <Home onNavigate={navigate} />
+                    <Home onNavigate={navigate} isLoggedIn={isLoggedIn} />
                 )}
 
                 {page === "login" && (
@@ -76,7 +103,7 @@ function App() {
                 )}
 
                 {page === "tasks" && isLoggedIn && (
-                    <TaskManagement onSessionExpired={handleLogout} />
+                    <Planner key={taskFilter} initialFilter={taskFilter} focusForm={focusTaskForm} profile={profile} profileError={profileError} retryProfile={() => setProfileAttempt(n => n + 1)} onProfile={applyProfile} onLogout={handleLogout} />
                 )}
 
                 {page === "services" && (
@@ -93,6 +120,7 @@ function App() {
 
             </main>
 
+            <footer className="app-footer"><strong>Student Task Manager</strong><span>Plan. Focus. Achieve.</span></footer>
         </div>
     );
 }
@@ -172,10 +200,10 @@ function ContactPage() {
             <div className="contact-grid">
 
                 <div className="contact-card">
-                    <h2>Email</h2>
+                    <h2>Project team</h2>
 
                     <p>
-                        support@studenttask.com
+                        Contact your project team or course administrator.
                     </p>
                 </div>
 

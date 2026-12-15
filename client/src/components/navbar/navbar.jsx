@@ -1,105 +1,15 @@
-import "./navbar.css";
+import './navbar.css';
 
-function Navbar({
-    isLoggedIn,
-    onNavigate,
-    onLogout
-}) {
-
-    return (
-        <nav className="navbar">
-
-            <div
-                className="navbar-brand"
-                onClick={() => onNavigate("home")}
-            >
-                <div className="brand-short">
-                    STM
-                </div>
-
-                <div>
-                    <h2>
-                        Student Task Manager
-                    </h2>
-
-                    <span>
-                        Keep on track and explore your path
-                    </span>
-                </div>
-            </div>
-
-
-            <div className="navbar-links">
-
-                <button
-                    onClick={() => onNavigate("home")}
-                >
-                    Home
-                </button>
-
-                <button
-                    onClick={() => onNavigate("about")}
-                >
-                    About Us
-                </button>
-
-                <button
-                    onClick={() => onNavigate("services")}
-                >
-                    Services
-                </button>
-
-                <button
-                    onClick={() => onNavigate("contact")}
-                >
-                    Contact Us
-                </button>
-
-
-                {!isLoggedIn ? (
-
-                    <button
-                        className="nav-login"
-                        onClick={() => onNavigate("login")}
-                    >
-                        Login
-                    </button>
-
-                ) : (
-
-                    <>
-                        <button
-                            className="nav-dashboard"
-                            onClick={() =>
-                                onNavigate("dashboard")
-                            }
-                        >
-                            Dashboard
-                        </button>
-
-                        <button
-                            className="nav-task"
-                            onClick={() =>
-                                onNavigate("tasks")
-                            }
-                        >
-                            My Tasks
-                        </button>
-
-                        <button
-                            className="nav-logout"
-                            onClick={onLogout}
-                        >
-                            Logout
-                        </button>
-                    </>
-
-                )}
-
-            </div>
-
-        </nav>
-    );
+export default function Navbar({ isLoggedIn, currentPage, onNavigate, onLogout }) {
+    const pages = isLoggedIn ? [['dashboard','Dashboard'],['tasks','Planner'],['about','About']] : [['home','Home'],['about','About'],['services','Features'],['contact','Contact']];
+    return <nav className="navbar" aria-label="Main navigation">
+        <button className="navbar-brand" onClick={() => onNavigate(isLoggedIn ? 'dashboard' : 'home')}>
+            <span className="brand-short" aria-hidden="true">✓</span>
+            <span className="brand-text"><strong>Student Task Manager</strong><small>Your study workspace</small></span>
+        </button>
+        <div className="navbar-links">
+            {pages.map(([page,label]) => <button key={page} aria-current={currentPage === page ? 'page' : undefined} onClick={() => onNavigate(page)}>{label}</button>)}
+            {isLoggedIn ? <button className="nav-logout" onClick={onLogout}>Log out</button> : <button className="nav-login" onClick={() => onNavigate('login')}>Sign in</button>}
+        </div>
+    </nav>;
 }
-
-export default Navbar;

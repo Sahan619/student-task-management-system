@@ -13,7 +13,7 @@ require a JWT, and every task query is scoped to the authenticated user.
 - `database/init.sql` initializes the `student_task_management` database.
   `users.email` is unique; `tasks.user_id` references `users.id` with cascade
   deletion. MySQL also creates the index required by that foreign key.
-- `docker-compose.yml` runs MySQL, the API, and the Vite frontend. The named
+- `docker-compose.yml` runs MySQL, the API, and the Nginx-served production frontend. The named
   `mysql_data` volume preserves database records.
 
 ## Authentication and API
@@ -53,8 +53,8 @@ Use placeholders only in examples. Keep real credentials out of Git:
 - `CORS_ORIGIN` is a comma-separated allowlist; local Vite origins are the
   defaults.
 
-The Compose database is reachable on host port `3307`; a locally running API
-should use `DB_HOST=127.0.0.1` and `DB_PORT=3307` when connecting to that
+The Compose database is reachable on host port `3308`; a locally running API
+should use `DB_HOST=127.0.0.1` and `DB_PORT=3308` when connecting to that
 database. Inside Compose, the API connects to the `database` service on port
 `3306`.
 
@@ -98,16 +98,12 @@ export JWT_SECRET='<your long random JWT signing secret>'
 docker compose up --build
 ```
 
-Open `http://localhost:5173`. Compose health-checks MySQL before starting the
-API. It maps MySQL to host port `3307`, the API to `5000`, and Vite to `5173`.
-The Vite proxy uses the Compose service name `backend` from inside its
-container. The database initialization script only applies to a new MySQL
+Open `http://localhost:5174`. Compose health-checks MySQL and the API before starting the frontend. It maps MySQL to host port `3308`, the API to `5001`, and Nginx to `5174`. Nginx serves the built React application and proxies `/api` to the `backend` service. The database initialization script only applies to a new MySQL
 data directory; existing volumes are retained and are never reset by these
 instructions.
 
 The backend Dockerfile installs production dependencies and starts Express.
-The frontend Dockerfile installs dependencies, builds the Vite assets, and
-starts the Vite server. Each build context excludes local dependencies,
+The frontend Dockerfile uses a multi-stage build and serves compiled assets with Nginx instead of a development server. Each build context excludes local dependencies,
 generated output, and environment files.
 
 ## Verify
@@ -116,6 +112,7 @@ Run the checks from the repository root:
 
 ```sh
 npm --prefix server test
+npm --prefix client test
 npm --prefix client run lint
 npm --prefix client run build
 ```
@@ -125,3 +122,34 @@ filtering, CRUD, and user-specific authorization with an isolated database
 stub. To verify persistence and container health against a real database, run
 Compose with credentials configured for the current database volume and inspect
 the API/DB logs.
+
+## Dashboard and deadlines
+
+- The dashboard fetches the signed-in user's actual tasks and shows total, completed, pending and overdue counts plus a completion ring.
+- Deadline watch shows overdue items and tasks due today or within seven calendar days. Click dashboard cards to open matching filters.
+- Task search includes descriptions, and tasks have priority/status chips, delete confirmation and disabled mutation controls during saves.
+- No database schema migration is needed.
+
+## Deployment health
+
+`GET /api/health` checks that Express is responding; `GET /api/ready` returns 200 only when the database query succeeds (503 otherwise). For Compose, run `docker compose up -d --build --wait --wait-timeout 120` and open `http://localhost:5174`. Check `http://localhost:5174/api/ready` and `docker compose ps`. Jenkins runs the backend tests, frontend lint, frontend tests and production build before publishing and deploying the images. Use Docker Compose v2 with `--wait` support.
+
+**Security:** the original root environment example contained specific credential values. If those were used in a real environment, rotate the MySQL password using the database's account-management procedure and update Jenkins credentials; rotate the JWT signing secret (which invalidates existing sessions). Do not simply change the environment password for an existing database volume. Do not delete the existing volume. Use HTTPS and restrict database/API port exposure before a public deployment.
+
+## Expanded student planner
+
+Open **Planner** after signing in. It contains My tasks, Calendar, Kanban board, Reminders, Focus timer, Reports and Settings. Subject names are saved on tasks and can be reused from the subject suggestions. Task stages, repeat schedules and checklists are stored in MySQL. Moving a repeating task to Completed creates one next occurrence from its scheduled date (daily/weekly/monthly; monthly dates are clamped to the last valid day). New occurrences start with an unchecked checklist. Reopening and recompleting a task does not create duplicates.
+
+Profile preferences are account-specific. Browser alerts require permission and only run while the workspace is open; this is not a background push or email service. The timer restores its local state when reopened and records a completed focus session once, including after a refresh. Reports cover the latest seven calendar days; older completed tasks without timestamps and deleted tasks are not counted as completed activity. CSV exports all tasks with formula-safe escaping. Reports includes a print-friendly PDF export (choose Save as PDF in the browser print dialog).
+
+### Database upgrade
+
+Back up your database before upgrading. Start `node server.js` (or rebuild Compose) using your existing `.env` and database volume. The server performs an additive migration before listening. The database account needs CREATE, ALTER, SELECT and UPDATE permissions as well as normal CRUD. The migration adds missing columns and imports old `due_date`/`status` values only when their replacement columns are new. If you previously added those columns manually, the migration deliberately does not overwrite their current values. It retains legacy columns, users and tasks; never run `docker compose down -v` to upgrade. New Docker volumes use the expanded `database/init.sql` schema.
+
+### Administrator dashboard
+
+Administrator access is disabled unless explicitly configured on the server. Find the ID of a trusted, already registered account using `SELECT id, name, email FROM users;` in MySQL Workbench. Add `ADMIN_USER_IDS=6` (replace 6 with the actual ID; comma-separated IDs supported) to `server/.env` for local Node development, or the root `.env` for Compose. Restart/rebuild and sign in. The Admin tab shows aggregate counts, not private student task content. The API checks the configured IDs and the authenticated database account on every administrator request. Never configure an ID for an untrusted account.
+
+### Validation
+
+Run `npm --prefix server test`, `npm --prefix client test`, `npm --prefix client run lint`, and `npm --prefix client run build` after dependencies are installed. GitHub Actions validation (when enabled) runs these checks and the isolated MySQL migration/API smoke test. Do not run the smoke script on your real database: it requires an empty database named `student_task_ci`. The full build, real MySQL migration, browser rendering and Docker/Jenkins deployment must pass before merging the release.

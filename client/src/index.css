@@ -34,4 +34,4 @@ select {
 
 button {
     cursor: pointer;
-}
+}body{background:#f5f7f4;color:#174a40;font-family:Inter,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #4c937d;outline-offset:3px}button:disabled{cursor:not-allowed}@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

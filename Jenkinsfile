@@ -37,7 +37,7 @@ pipeline {
                     docker run --rm \
                     -v "$WORKSPACE/client:/app" \
                     -w /app node:22-alpine \
-                    sh -c "npm ci && npm run build"
+                    sh -c "npm ci && npm run lint && npm test && npm run build"
                 '''
             }
         }
@@ -87,13 +87,13 @@ pipeline {
         }
         stage('Deploy') {
             steps {
-                sh 'docker compose up -d'
+                sh 'docker compose up -d --wait --wait-timeout 120'
             }
         }
 
         stage('Verify') {
             steps {
-                sh 'docker compose ps'
+                sh 'docker compose ps && docker compose exec -T frontend wget -q -O - http://127.0.0.1:5173/api/ready'
             }
         }
     }

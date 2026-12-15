@@ -1,6 +1,7 @@
 const express = require("express");
 const db = require("../config/db");
 const authMiddleware = require("../middleware/authMiddleware");
+const { dateValid, nextDeadline, checklistOf, extraFields, planUpdate } = require("../taskFeatures");
 
 const router = express.Router();
 const priorities = new Set(["Low", "Medium", "High"]);
@@ -63,20 +64,7 @@ function validateTaskFields(body, { partial = false } = {}) {
             : body.deadline;
 
         if (deadline !== null) {
-            if (
-                typeof deadline !== "string" ||
-                !/^\d{4}-\d{2}-\d{2}$/.test(deadline)
-            ) {
-                return { error: "Deadline must be a valid date in YYYY-MM-DD format" };
-            }
-
-            const parsedDeadline = new Date(`${deadline}T00:00:00.000Z`);
-            if (
-                Number.isNaN(parsedDeadline.getTime()) ||
-                parsedDeadline.toISOString().slice(0, 10) !== deadline
-            ) {
-                return { error: "Deadline must be a valid date in YYYY-MM-DD format" };
-            }
+            if (!dateValid(deadline)) return { error: "Deadline must be a valid date in YYYY-MM-DD format" };
         }
 
         fields.deadline = deadline;
@@ -105,6 +93,9 @@ function validateTaskFields(body, { partial = false } = {}) {
         fields.completed = completed === true || completed === 1 ? 1 : 0;
     }
 
+    const extras = extraFields(body);
+    if (extras.error) return extras;
+    Object.assign(fields, extras.fields);
     if (partial && Object.keys(fields).length === 0) {
         return { error: "At least one task field must be provided" };
     }
@@ -112,43 +103,29 @@ function validateTaskFields(body, { partial = false } = {}) {
     return { fields };
 }
 
-router.post("/", authMiddleware, (req, res) => {
+const taskColumns = "id, user_id, title, description, deadline, priority, completed, created_at, subject, in_progress, repeat_rule, repeat_generated, checklist, completed_at";
+const publicTask = task => ({ ...task, checklist: checklistOf(task.checklist) });
+const insertTask = async (c, userId, fields) => {
+    const columns = Object.keys(fields);
+    const [result] = await c.query(`INSERT INTO tasks (user_id, ${columns.join(", ")}) VALUES (${Array(columns.length + 1).fill("?").join(", ")})`, [userId, ...Object.values(fields)]);
+    return result.insertId;
+};
+router.post("/", authMiddleware, async (req, res) => {
     const validation = validateTaskFields(req.body);
-    if (validation.error) {
-        return res.status(400).json({ message: validation.error });
+    if (validation.error) return res.status(400).json({ message: validation.error });
+    const fields = { subject: '', in_progress: 0, repeat_rule: 'none', checklist: '[]', ...validation.fields };
+    if (fields.repeat_rule !== 'none' && !nextDeadline(fields.deadline, fields.repeat_rule)) return res.status(400).json({ message: "Repeating tasks need a valid deadline with a next occurrence" });
+    if (fields.completed && fields.repeat_rule !== 'none') return res.status(400).json({ message: "Create a repeating task before marking it completed" });
+    if (fields.completed) { fields.completed_at = new Date(); fields.in_progress = 0; }
+    try {
+        const pool = db.promise();
+        const id = await insertTask(pool, req.user.id, fields);
+        const [[task]] = await pool.query(`SELECT ${taskColumns} FROM tasks WHERE id = ? AND user_id = ?`, [id, req.user.id]);
+        return res.status(201).json({ message: "Task created successfully", task: publicTask(task) });
+    } catch (err) {
+        console.error("CREATE TASK ERROR:", err);
+        return res.status(500).json({ message: "Failed to create task" });
     }
-
-    const { title, description, deadline, priority, completed } = validation.fields;
-    const userId = req.user.id;
-    const sql = `
-        INSERT INTO tasks
-        (user_id, title, description, deadline, priority, completed)
-        VALUES (?, ?, ?, ?, ?, ?)
-    `;
-
-    db.query(
-        sql,
-        [userId, title, description, deadline, priority, completed],
-        (err, result) => {
-            if (err) {
-                console.error("CREATE TASK ERROR:", err);
-                return res.status(500).json({ message: "Failed to create task" });
-            }
-
-            return res.status(201).json({
-                message: "Task created successfully",
-                task: {
-                    id: result.insertId,
-                    user_id: userId,
-                    title,
-                    description,
-                    deadline,
-                    priority,
-                    completed
-                }
-            });
-        }
-    );
 });
 
 router.get("/", authMiddleware, (req, res) => {
@@ -177,7 +154,7 @@ router.get("/", authMiddleware, (req, res) => {
     const values = [req.user.id];
 
     if (status !== "all") {
-        conditions.push("completed = ?");
+        conditions.push("COALESCE(completed, 0) = ?");
         values.push(status === "completed" ? 1 : 0);
     }
 
@@ -187,12 +164,12 @@ router.get("/", authMiddleware, (req, res) => {
     }
 
     if (search) {
-        conditions.push("title LIKE ?");
-        values.push(`%${search}%`);
+        conditions.push("(title LIKE ? OR description LIKE ? OR subject LIKE ?)");
+        values.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
 
     const sql = `
-        SELECT id, user_id, title, description, deadline, priority, completed, created_at
+        SELECT ${taskColumns}
         FROM tasks
         WHERE ${conditions.join(" AND ")}
         ORDER BY ${sortOrders[sort]}
@@ -204,66 +181,34 @@ router.get("/", authMiddleware, (req, res) => {
             return res.status(500).json({ message: "Failed to get tasks" });
         }
 
-        return res.status(200).json(results);
+        return res.status(200).json(results.map(publicTask));
     });
 });
 
-router.put("/:id", authMiddleware, (req, res) => {
+router.put("/:id", authMiddleware, async (req, res) => {
     const taskId = parseTaskId(req.params.id);
-    if (taskId === null) {
-        return res.status(400).json({ message: "Invalid task ID" });
-    }
-
+    if (taskId === null) return res.status(400).json({ message: "Invalid task ID" });
     const validation = validateTaskFields(req.body, { partial: true });
-    if (validation.error) {
-        return res.status(400).json({ message: validation.error });
-    }
-
-    const columns = {
-        title: "title",
-        description: "description",
-        deadline: "deadline",
-        priority: "priority",
-        completed: "completed"
-    };
-    const entries = Object.entries(validation.fields);
-    const updates = entries.map(([field]) => `${columns[field]} = ?`);
-    const values = entries.map(([field, value]) => value);
-    values.push(taskId, req.user.id);
-
-    const sql = `
-        UPDATE tasks
-        SET ${updates.join(", ")}
-        WHERE id = ? AND user_id = ?
-    `;
-
-    db.query(sql, values, (err, result) => {
-        if (err) {
-            console.error("UPDATE TASK ERROR:", err);
-            return res.status(500).json({ message: "Failed to update task" });
-        }
-
-        if (result.affectedRows === 0) {
-            return db.query(
-                "SELECT id FROM tasks WHERE id = ? AND user_id = ?",
-                [taskId, req.user.id],
-                (lookupError, rows) => {
-                    if (lookupError) {
-                        console.error("VERIFY TASK UPDATE ERROR:", lookupError);
-                        return res.status(500).json({ message: "Failed to update task" });
-                    }
-
-                    if (rows.length === 0) {
-                        return res.status(404).json({ message: "Task not found" });
-                    }
-
-                    return res.status(200).json({ message: "Task updated successfully" });
-                }
-            );
-        }
-
-        return res.status(200).json({ message: "Task updated successfully" });
-    });
+    if (validation.error) return res.status(400).json({ message: validation.error });
+    let c;
+    try {
+        c = await db.promise().getConnection();
+        await c.beginTransaction();
+        const [[old]] = await c.query(`SELECT ${taskColumns} FROM tasks WHERE id = ? AND user_id = ? FOR UPDATE`, [taskId, req.user.id]);
+        if (!old) { await c.rollback(); return res.status(404).json({ message: "Task not found" }); }
+        const plan = planUpdate(old, validation.fields);
+        if (plan.error) { await c.rollback(); return res.status(400).json({ message: plan.error }); }
+        const entries = Object.entries(plan.patch);
+        await c.query(`UPDATE tasks SET ${entries.map(([field]) => `${field} = ?`).join(", ")} WHERE id = ? AND user_id = ?`, [...entries.map(([,value]) => value), taskId, req.user.id]);
+        let nextId = null;
+        if (plan.occurrence) nextId = await insertTask(c, req.user.id, { ...plan.occurrence, completed: 0, in_progress: 0 });
+        await c.commit();
+        return res.status(200).json({ message: nextId ? "Task completed; next occurrence created" : "Task updated successfully", nextId });
+    } catch (err) {
+        if (c) await c.rollback().catch(() => {});
+        console.error("UPDATE TASK ERROR:", err);
+        return res.status(500).json({ message: "Failed to update task" });
+    } finally { if (c) c.release(); }
 });
 
 router.delete("/:id", authMiddleware, (req, res) => {

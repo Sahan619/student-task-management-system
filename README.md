@@ -135,3 +135,21 @@ the API/DB logs.
 `GET /api/health` checks that Express is responding; `GET /api/ready` returns 200 only when the database query succeeds (503 otherwise). For Compose, run `docker compose up -d --build --wait --wait-timeout 120` and open `http://localhost:5174`. Check `http://localhost:5174/api/ready` and `docker compose ps`. Jenkins runs the backend tests, frontend lint, frontend tests and production build before publishing and deploying the images. Use Docker Compose v2 with `--wait` support.
 
 **Security:** the original root environment example contained specific credential values. If those were used in a real environment, rotate the MySQL password using the database's account-management procedure and update Jenkins credentials; rotate the JWT signing secret (which invalidates existing sessions). Do not simply change the environment password for an existing database volume. Do not delete the existing volume. Use HTTPS and restrict database/API port exposure before a public deployment.
+
+## Expanded student planner
+
+Open **Planner** after signing in. It contains My tasks, Calendar, Kanban board, Reminders, Focus timer, Reports and Settings. Subject names are saved on tasks and can be reused from the subject suggestions. Task stages, repeat schedules and checklists are stored in MySQL. Moving a repeating task to Completed creates one next occurrence from its scheduled date (daily/weekly/monthly; monthly dates are clamped to the last valid day). New occurrences start with an unchecked checklist. Reopening and recompleting a task does not create duplicates.
+
+Profile preferences are account-specific. Browser alerts require permission and only run while the workspace is open; this is not a background push or email service. The timer restores its local state when reopened and records a completed focus session once, including after a refresh. Reports cover the latest seven calendar days; older completed tasks without timestamps and deleted tasks are not counted as completed activity. CSV exports all tasks with formula-safe escaping. Reports includes a print-friendly PDF export (choose Save as PDF in the browser print dialog).
+
+### Database upgrade
+
+Back up your database before upgrading. Start `node server.js` (or rebuild Compose) using your existing `.env` and database volume. The server performs an additive migration before listening. The database account needs CREATE, ALTER, SELECT and UPDATE permissions as well as normal CRUD. The migration adds missing columns and imports old `due_date`/`status` values only when their replacement columns are new. If you previously added those columns manually, the migration deliberately does not overwrite their current values. It retains legacy columns, users and tasks; never run `docker compose down -v` to upgrade. New Docker volumes use the expanded `database/init.sql` schema.
+
+### Administrator dashboard
+
+Administrator access is disabled unless explicitly configured on the server. Find the ID of a trusted, already registered account using `SELECT id, name, email FROM users;` in MySQL Workbench. Add `ADMIN_USER_IDS=6` (replace 6 with the actual ID; comma-separated IDs supported) to `server/.env` for local Node development, or the root `.env` for Compose. Restart/rebuild and sign in. The Admin tab shows aggregate counts, not private student task content. The API checks the configured IDs and the authenticated database account on every administrator request. Never configure an ID for an untrusted account.
+
+### Validation
+
+Run `npm --prefix server test`, `npm --prefix client test`, `npm --prefix client run lint`, and `npm --prefix client run build` after dependencies are installed. GitHub Actions validation (when enabled) runs these checks and the isolated MySQL migration/API smoke test. Do not run the smoke script on your real database: it requires an empty database named `student_task_ci`. The full build, real MySQL migration, browser rendering and Docker/Jenkins deployment must pass before merging the release.

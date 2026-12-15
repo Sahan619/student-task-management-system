@@ -5,6 +5,8 @@ const cors = require("cors");
 
 const authRoutes = require("./routes/authRoutes");
 const taskRoutes = require("./routes/taskRoutes");
+const workspaceRoutes = require("./routes/workspaceRoutes");
+const migrate = require("./config/migrate");
 
 const app = express();
 app.disable("x-powered-by");
@@ -45,6 +47,7 @@ app.get("/api/ready", (req, res) => {
 app.use("/api/auth", authRoutes);
 
 app.use("/api/tasks", taskRoutes);
+app.use("/api/workspace", workspaceRoutes);
 
 
 // ==========================================
@@ -83,12 +86,17 @@ if (!process.env.JWT_SECRET) {
     console.error("JWT_SECRET must be configured before starting the API");
     process.exit(1);
 }
-const server = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on port ${PORT}`);
-});
-function shutdown() {
-    server.close(() => db.end(() => process.exit(0)));
-    setTimeout(() => process.exit(1), 10000).unref();
+async function start() {
+    await migrate(db.promise());
+    const server = app.listen(PORT, "0.0.0.0", () => console.log(`Server running on port ${PORT}`));
+    function shutdown() {
+        server.close(() => db.end(() => process.exit(0)));
+        setTimeout(() => process.exit(1), 10000).unref();
+    }
+    process.once("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
 }
-process.once("SIGTERM", shutdown);
-process.once("SIGINT", shutdown);
+start().catch(err => {
+    console.error("Startup migration failed. Check DB connection and CREATE/ALTER permissions:", err.message);
+    db.end(() => process.exit(1));
+});

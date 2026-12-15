@@ -1,7 +1,7 @@
 import './navbar.css';
 
 export default function Navbar({ isLoggedIn, currentPage, onNavigate, onLogout }) {
-    const pages = isLoggedIn ? [['dashboard','Dashboard'],['tasks','My tasks'],['about','About']] : [['home','Home'],['about','About'],['services','Features'],['contact','Contact']];
+    const pages = isLoggedIn ? [['dashboard','Dashboard'],['tasks','Planner'],['about','About']] : [['home','Home'],['about','About'],['services','Features'],['contact','Contact']];
     return <nav className="navbar" aria-label="Main navigation">
         <button className="navbar-brand" onClick={() => onNavigate(isLoggedIn ? 'dashboard' : 'home')}>
             <span className="brand-short" aria-hidden="true">✓</span>

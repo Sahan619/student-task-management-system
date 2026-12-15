@@ -100,6 +100,18 @@ router.post("/login", (req, res) => {
         });
     }
 
+    if (Buffer.byteLength(password, "utf8") > 72) {
+        return res.status(400).json({
+            message: "Password must be no more than 72 bytes"
+        });
+    }
+
+    if (email.length > 255 || !emailPattern.test(email)) {
+        return res.status(400).json({
+            message: "Please provide a valid email address"
+        });
+    }
+
     if (!process.env.JWT_SECRET) {
         console.error("JWT_SECRET is not configured");
         return res.status(500).json({

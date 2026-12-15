@@ -1,18 +1,36 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./tasks.css";
 import API_URL from "../../api";
 
 const TASKS_URL = `${API_URL}/tasks`;
 
-function TaskManagement() {
+function isTaskCompleted(task) {
+    return task.completed === true || task.completed === 1;
+}
+
+function dateValue(value) {
+    return value ? String(value).slice(0, 10) : "";
+}
+
+function todayValue() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function TaskManagement({ onSessionExpired }) {
     const [tasks, setTasks] = useState([]);
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [deadline, setDeadline] = useState("");
     const [priority, setPriority] = useState("Medium");
+    const [editingTaskId, setEditingTaskId] = useState(null);
+    const [statusFilter, setStatusFilter] = useState("all");
+    const [priorityFilter, setPriorityFilter] = useState("all");
+    const [search, setSearch] = useState("");
+    const [sort, setSort] = useState("created-desc");
     const [message, setMessage] = useState("");
     const [loading, setLoading] = useState(false);
+    const [loadingTasks, setLoadingTasks] = useState(true);
 
     useEffect(() => {
         let cancelled = false;
@@ -22,19 +40,24 @@ function TaskManagement() {
                 const token = localStorage.getItem("token");
 
                 if (!token) {
-                    if (!cancelled) setMessage("Please login first.");
+                    if (!cancelled) {
+                        setMessage("Please login first.");
+                        setLoadingTasks(false);
+                    }
                     return;
                 }
 
                 const response = await fetch(TASKS_URL, {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
+                    headers: { Authorization: `Bearer ${token}` },
                 });
-
                 const data = await response.json();
 
                 if (cancelled) return;
+
+                if (response.status === 401) {
+                    onSessionExpired();
+                    return;
+                }
 
                 if (!response.ok) {
                     setMessage(data.message || "Failed to fetch tasks");
@@ -48,6 +71,8 @@ function TaskManagement() {
                     console.error("FETCH TASKS ERROR:", error);
                     setMessage("Unable to connect to the server.");
                 }
+            } finally {
+                if (!cancelled) setLoadingTasks(false);
             }
         }
 
@@ -56,9 +81,59 @@ function TaskManagement() {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [onSessionExpired]);
 
-    const handleCreateTask = async (e) => {
+    const filteredTasks = useMemo(() => {
+        const normalizedSearch = search.trim().toLowerCase();
+        const filtered = tasks.filter((task) => {
+            const completed = isTaskCompleted(task);
+            const matchesStatus = statusFilter === "all" ||
+                (statusFilter === "completed" ? completed : !completed);
+            const matchesPriority = priorityFilter === "all" ||
+                task.priority === priorityFilter;
+            const matchesSearch = !normalizedSearch ||
+                task.title.toLowerCase().includes(normalizedSearch);
+
+            return matchesStatus && matchesPriority && matchesSearch;
+        });
+
+        return filtered.sort((left, right) => {
+            if (sort.startsWith("deadline")) {
+                const leftDate = dateValue(left.deadline);
+                const rightDate = dateValue(right.deadline);
+                if (!leftDate) return rightDate ? 1 : 0;
+                if (!rightDate) return -1;
+                return sort === "deadline-asc"
+                    ? leftDate.localeCompare(rightDate)
+                    : rightDate.localeCompare(leftDate);
+            }
+
+            const leftDate = String(left.created_at || "");
+            const rightDate = String(right.created_at || "");
+            return sort === "created-asc"
+                ? leftDate.localeCompare(rightDate)
+                : rightDate.localeCompare(leftDate);
+        });
+    }, [tasks, statusFilter, priorityFilter, search, sort]);
+
+    const completedCount = tasks.filter(isTaskCompleted).length;
+    const pendingCount = tasks.length - completedCount;
+
+    const handleUnauthorized = () => {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        onSessionExpired();
+    };
+
+    const resetForm = () => {
+        setTitle("");
+        setDescription("");
+        setDeadline("");
+        setPriority("Medium");
+        setEditingTaskId(null);
+    };
+
+    const handleSaveTask = async (e) => {
         e.preventDefault();
         setMessage("");
 
@@ -68,53 +143,86 @@ function TaskManagement() {
         }
 
         const token = localStorage.getItem("token");
-
         if (!token) {
             setMessage("Please login first.");
             return;
         }
 
+        const editingTask = tasks.find((task) => task.id === editingTaskId);
+        const isEditing = editingTaskId !== null;
+
         try {
             setLoading(true);
-
-            const response = await fetch(TASKS_URL, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    title: title.trim(),
-                    description,
-                    deadline: deadline || null,
-                    priority,
-                }),
-            });
-
+            const response = await fetch(
+                isEditing ? `${TASKS_URL}/${editingTaskId}` : TASKS_URL,
+                {
+                    method: isEditing ? "PUT" : "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                        title: title.trim(),
+                        description,
+                        deadline: deadline || null,
+                        priority,
+                    }),
+                }
+            );
             const data = await response.json();
 
-            if (!response.ok) {
-                setMessage(data.message || "Failed to create task");
+            if (response.status === 401) {
+                handleUnauthorized();
                 return;
             }
 
-            setTasks((previousTasks) => [data.task, ...previousTasks]);
-            setTitle("");
-            setDescription("");
-            setDeadline("");
-            setPriority("Medium");
-            setMessage("Task created successfully.");
+            if (!response.ok) {
+                setMessage(data.message || `Failed to ${isEditing ? "update" : "create"} task`);
+                return;
+            }
+
+            if (isEditing) {
+                setTasks((previousTasks) => previousTasks.map((task) =>
+                    task.id === editingTaskId
+                        ? {
+                            ...task,
+                            title: title.trim(),
+                            description,
+                            deadline: deadline || null,
+                            priority,
+                            completed: editingTask ? editingTask.completed : 0,
+                        }
+                        : task
+                ));
+            } else {
+                setTasks((previousTasks) => [
+                    { ...data.task, created_at: new Date().toISOString() },
+                    ...previousTasks,
+                ]);
+            }
+
+            resetForm();
+            setMessage(isEditing ? "Task updated successfully." : "Task created successfully.");
         } catch (error) {
-            console.error("CREATE TASK ERROR:", error);
+            console.error("SAVE TASK ERROR:", error);
             setMessage("Unable to connect to the server.");
         } finally {
             setLoading(false);
         }
     };
 
-    const handleUpdateTask = async (task) => {
-        const token = localStorage.getItem("token");
+    const handleEditTask = (task) => {
+        setEditingTaskId(task.id);
+        setTitle(task.title);
+        setDescription(task.description || "");
+        setDeadline(dateValue(task.deadline));
+        setPriority(task.priority || "Medium");
+        setMessage("");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
 
+    const handleToggleTask = async (task) => {
+        const token = localStorage.getItem("token");
         if (!token) {
             setMessage("Please login first.");
             return;
@@ -127,30 +235,25 @@ function TaskManagement() {
                     "Content-Type": "application/json",
                     Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify({
-                    title: task.title,
-                    description: task.description || "",
-                    deadline: task.deadline || null,
-                    priority: task.priority || "Medium",
-                    completed: !task.completed,
-                }),
+                body: JSON.stringify({ completed: !isTaskCompleted(task) }),
             });
-
             const data = await response.json();
+
+            if (response.status === 401) {
+                handleUnauthorized();
+                return;
+            }
 
             if (!response.ok) {
                 setMessage(data.message || "Failed to update task");
                 return;
             }
 
-            setTasks((previousTasks) =>
-                previousTasks.map((item) =>
-                    item.id === task.id
-                        ? { ...item, completed: !item.completed }
-                        : item
-                )
-            );
-
+            setTasks((previousTasks) => previousTasks.map((item) =>
+                item.id === task.id
+                    ? { ...item, completed: !isTaskCompleted(task) }
+                    : item
+            ));
             setMessage("Task updated successfully.");
         } catch (error) {
             console.error("UPDATE TASK ERROR:", error);
@@ -160,7 +263,6 @@ function TaskManagement() {
 
     const handleDeleteTask = async (taskId) => {
         const token = localStorage.getItem("token");
-
         if (!token) {
             setMessage("Please login first.");
             return;
@@ -169,12 +271,14 @@ function TaskManagement() {
         try {
             const response = await fetch(`${TASKS_URL}/${taskId}`, {
                 method: "DELETE",
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
+                headers: { Authorization: `Bearer ${token}` },
             });
-
             const data = await response.json();
+
+            if (response.status === 401) {
+                handleUnauthorized();
+                return;
+            }
 
             if (!response.ok) {
                 setMessage(data.message || "Failed to delete task");
@@ -184,7 +288,6 @@ function TaskManagement() {
             setTasks((previousTasks) =>
                 previousTasks.filter((task) => task.id !== taskId)
             );
-
             setMessage("Task deleted successfully.");
         } catch (error) {
             console.error("DELETE TASK ERROR:", error);
@@ -198,12 +301,13 @@ function TaskManagement() {
 
             {message && <p role="status">{message}</p>}
 
-            <form onSubmit={handleCreateTask}>
+            <form onSubmit={handleSaveTask}>
                 <div>
                     <label htmlFor="title">Task title</label>
                     <input
                         id="title"
                         type="text"
+                        maxLength={255}
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         placeholder="Enter task title"
@@ -245,45 +349,111 @@ function TaskManagement() {
                 </div>
 
                 <button type="submit" disabled={loading}>
-                    {loading ? "Creating..." : "Add Task"}
+                    {loading
+                        ? (editingTaskId === null ? "Creating..." : "Saving...")
+                        : (editingTaskId === null ? "Add Task" : "Save Changes")}
                 </button>
+                {editingTaskId !== null && (
+                    <button type="button" className="task-cancel-button" onClick={resetForm}>
+                        Cancel Edit
+                    </button>
+                )}
             </form>
 
             <section>
                 <h2>Your Tasks</h2>
+                <div className="task-counts" aria-live="polite">
+                    <span>Total: {tasks.length}</span>
+                    <span>Pending: {pendingCount}</span>
+                    <span>Completed: {completedCount}</span>
+                </div>
 
-                {tasks.length === 0 ? (
-                    <p>No tasks found.</p>
+                <div className="task-filters">
+                    <div>
+                        <label htmlFor="task-search">Search by title</label>
+                        <input
+                            id="task-search"
+                            type="search"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search tasks"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="status-filter">Completion</label>
+                        <select
+                            id="status-filter"
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                        >
+                            <option value="all">All</option>
+                            <option value="pending">Pending</option>
+                            <option value="completed">Completed</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="priority-filter">Priority</label>
+                        <select
+                            id="priority-filter"
+                            value={priorityFilter}
+                            onChange={(e) => setPriorityFilter(e.target.value)}
+                        >
+                            <option value="all">All priorities</option>
+                            <option value="Low">Low</option>
+                            <option value="Medium">Medium</option>
+                            <option value="High">High</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="task-sort">Sort by</label>
+                        <select
+                            id="task-sort"
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value)}
+                        >
+                            <option value="deadline-asc">Deadline (earliest)</option>
+                            <option value="deadline-desc">Deadline (latest)</option>
+                            <option value="created-desc">Created (newest)</option>
+                            <option value="created-asc">Created (oldest)</option>
+                        </select>
+                    </div>
+                </div>
+
+                {loadingTasks ? (
+                    <p>Loading tasks...</p>
+                ) : filteredTasks.length === 0 ? (
+                    <p>{tasks.length === 0 ? "No tasks found." : "No tasks match these filters."}</p>
                 ) : (
                     <ul>
-                        {tasks.map((task) => (
-                            <li key={task.id}>
-                                <h3>
-                                    {task.title}{" "}
-                                    {task.completed && "(Completed)"}
-                                </h3>
+                        {filteredTasks.map((task) => {
+                            const completed = isTaskCompleted(task);
+                            const taskDeadline = dateValue(task.deadline);
+                            const overdue = !completed && taskDeadline && taskDeadline < todayValue();
 
-                                <p>{task.description}</p>
-                                <p>Deadline: {task.deadline || "Not set"}</p>
-                                <p>Priority: {task.priority}</p>
+                            return (
+                                <li key={task.id}>
+                                    <h3>
+                                        {task.title} {completed && "(Completed)"}
+                                    </h3>
+                                    <p>{task.description}</p>
+                                    <p>
+                                        Deadline: {taskDeadline || "Not set"}
+                                        {overdue && <strong className="task-overdue"> (Overdue)</strong>}
+                                    </p>
+                                    <p>Priority: {task.priority}</p>
 
-                                <button
-                                    type="button"
-                                    onClick={() => handleUpdateTask(task)}
-                                >
-                                    {task.completed
-                                        ? "Mark Incomplete"
-                                        : "Mark Complete"}
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => handleDeleteTask(task.id)}
-                                >
-                                    Delete
-                                </button>
-                            </li>
-                        ))}
+                                    <button type="button" onClick={() => handleEditTask(task)}>
+                                        Edit
+                                    </button>
+                                    <button type="button" onClick={() => handleToggleTask(task)}>
+                                        {completed ? "Mark Incomplete" : "Mark Complete"}
+                                    </button>
+                                    <button type="button" onClick={() => handleDeleteTask(task.id)}>
+                                        Delete
+                                    </button>
+                                </li>
+                            );
+                        })}
                     </ul>
                 )}
             </section>

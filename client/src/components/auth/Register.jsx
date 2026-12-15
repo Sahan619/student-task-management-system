@@ -16,8 +16,6 @@ function Register({ onRegisterSuccess, onLoginClick }) {
     const handleRegister = async (e) => {
 
         e.preventDefault();
-        console.log("REGISTER BUTTON SUBMITTED");
-
         setError("");
         setSuccess("");
 
@@ -177,6 +175,7 @@ function Register({ onRegisterSuccess, onLoginClick }) {
                             type="password"
                             id="register-password"
                             placeholder="Create a password"
+                            maxLength={72}
                             required
                             value={password}
                             onChange={(e) =>

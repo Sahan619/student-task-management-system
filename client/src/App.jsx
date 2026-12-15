@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import Login from "./components/auth/Login";
 import Register from "./components/auth/Register";
@@ -22,13 +22,13 @@ function App() {
         setPage("dashboard");
     };
 
-    const handleLogout = () => {
+    const handleLogout = useCallback(() => {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
 
         setIsLoggedIn(false);
         setPage("home");
-    };
+    }, []);
 
     const navigate = (targetPage) => {
         setPage(targetPage);
@@ -76,7 +76,7 @@ function App() {
                 )}
 
                 {page === "tasks" && isLoggedIn && (
-                    <TaskManagement />
+                    <TaskManagement onSessionExpired={handleLogout} />
                 )}
 
                 {page === "services" && (

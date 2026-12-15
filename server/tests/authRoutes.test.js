@@ -86,6 +86,10 @@ test("registration, duplicate handling, login, and JWT authentication", async (t
                 password: "short"
             })).status, 400);
             assert.equal((await post("/api/auth/login", {})).status, 400);
+            assert.equal((await post("/api/auth/login", {
+                email: "student@example.com",
+                password: "a".repeat(73)
+            })).status, 400);
         });
 
         await t.test("saves a hashed password and rejects duplicate email", async () => {
@@ -141,6 +145,19 @@ test("registration, duplicate handling, login, and JWT authentication", async (t
                 headers: { Authorization: "Bearer invalid-token" }
             });
             assert.equal(rejected.status, 401);
+
+            const missingToken = await fetch(`${baseUrl}/protected`);
+            assert.equal(missingToken.status, 401);
+
+            const expiredToken = jwt.sign(
+                { id: 1 },
+                jwtSecret,
+                { expiresIn: -1 }
+            );
+            const expired = await fetch(`${baseUrl}/protected`, {
+                headers: { Authorization: `Bearer ${expiredToken}` }
+            });
+            assert.equal(expired.status, 401);
         });
     } finally {
         await new Promise((resolve, reject) => {

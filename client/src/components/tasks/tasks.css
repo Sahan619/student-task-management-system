@@ -138,6 +138,61 @@
     font-size: 16px;
 }
 
+.task-counts,
+.task-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.task-counts span {
+    padding: 10px 14px;
+    border: 1px solid #D7E0D8;
+    border-radius: 9px;
+    background: #FFFCF7;
+    color: #174A40;
+    font-weight: 600;
+}
+
+.task-filters {
+    align-items: end;
+}
+
+.task-filters > div {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.task-filters label {
+    color: #073C35;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.task-filters input,
+.task-filters select {
+    min-height: 42px;
+    padding: 9px 12px;
+    border: 1px solid #B9CBC3;
+    border-radius: 8px;
+    background: #FFFCF7;
+    color: #073C35;
+    font: inherit;
+}
+
+.task-container form .task-cancel-button {
+    grid-column: auto;
+    width: auto;
+    background: #DDE9DE;
+    color: #174A40;
+}
+
+.task-overdue {
+    color: #A44343;
+}
+
 /* =====================================
    TASK LIST
 ===================================== */

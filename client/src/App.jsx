@@ -11,11 +11,14 @@ import TaskManagement from "./components/tasks/TaskManagement";
 import "./App.css";
 
 function App() {
-    const [page, setPage] = useState("home");
+    const [page, setPage] = useState(() => localStorage.getItem("token") ? "dashboard" : "home");
 
     const [isLoggedIn, setIsLoggedIn] = useState(
         !!localStorage.getItem("token")
     );
+
+    const [taskFilter, setTaskFilter] = useState("all");
+    const [focusTaskForm, setFocusTaskForm] = useState(false);
 
     const handleLoginSuccess = () => {
         setIsLoggedIn(true);
@@ -30,7 +33,8 @@ function App() {
         setPage("home");
     }, []);
 
-    const navigate = (targetPage) => {
+    const navigate = (targetPage, filter = "all", focusForm = false) => {
+        if (targetPage === "tasks") { setTaskFilter(filter); setFocusTaskForm(focusForm); }
         setPage(targetPage);
 
         window.scrollTo({
@@ -44,6 +48,7 @@ function App() {
 
             <Navbar
                 isLoggedIn={isLoggedIn}
+                currentPage={page}
                 onNavigate={navigate}
                 onLogout={handleLogout}
             />
@@ -51,7 +56,7 @@ function App() {
             <main>
 
                 {page === "home" && (
-                    <Home onNavigate={navigate} />
+                    <Home onNavigate={navigate} isLoggedIn={isLoggedIn} />
                 )}
 
                 {page === "login" && (
@@ -76,7 +81,7 @@ function App() {
                 )}
 
                 {page === "tasks" && isLoggedIn && (
-                    <TaskManagement onSessionExpired={handleLogout} />
+                    <TaskManagement key={taskFilter} initialFilter={taskFilter} focusForm={focusTaskForm} onSessionExpired={handleLogout} />
                 )}
 
                 {page === "services" && (
@@ -93,6 +98,7 @@ function App() {
 
             </main>
 
+            <footer className="app-footer"><strong>Student Task Manager</strong><span>Plan. Focus. Achieve.</span></footer>
         </div>
     );
 }
@@ -172,10 +178,10 @@ function ContactPage() {
             <div className="contact-grid">
 
                 <div className="contact-card">
-                    <h2>Email</h2>
+                    <h2>Project team</h2>
 
                     <p>
-                        support@studenttask.com
+                        Contact your project team or course administrator.
                     </p>
                 </div>
 

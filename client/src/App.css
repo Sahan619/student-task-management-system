@@ -329,4 +329,4 @@
     .simple-page h1 {
         font-size: 34px;
     }
-}
+}.app{display:flex;flex-direction:column}.app>main{flex:1}.app-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:22px 5%;background:white;border-top:1px solid #dce6e0;color:#566e68;font-size:13px}.app-footer strong{color:#174a40}.simple-page,.auth-page{background:#f5f7f4}.info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:700px){.info-grid{grid-template-columns:1fr}}

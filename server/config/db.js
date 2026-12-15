@@ -1,21 +1,16 @@
-const mysql = require("mysql2");
-require("dotenv").config();
+const mysql = require('mysql2');
 
-const db = mysql.createConnection({
+// A pool can recover after a database restart. Keep DATE columns as calendar days.
+const db = mysql.createPool({
     host: process.env.DB_HOST,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
-    port: process.env.DB_PORT
+    port: Number(process.env.DB_PORT || 3306),
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 50,
+    dateStrings: ['DATE'],
+    connectTimeout: 5000,
 });
-
-db.connect((err) => {
-    if (err) {
-        console.error("Error connecting to MySQL database:", err);
-        return;
-    }
-
-    console.log("MySQL connected successfully");
-});
-
 module.exports = db;

@@ -9,6 +9,7 @@ pipeline {
 
     environment {
         COMPOSE_PROJECT_NAME = 'student-management'
+        AZURE_HOST = '52.141.4.143'
     }
 
     stages {
@@ -50,7 +51,7 @@ pipeline {
                 ]) {
                     sh '''
                         umask 077
-	                printf 'MYSQL_ROOT_PASSWORD=%s\\nJWT_SECRET=%s\\n' \
+                        printf 'MYSQL_ROOT_PASSWORD=%s\\nJWT_SECRET=%s\\n' \
                         "$MYSQL_ROOT_PASSWORD" "$JWT_SECRET" > .env
                     '''
                 }
@@ -62,7 +63,8 @@ pipeline {
                 sh 'docker compose build'
             }
         }
-	        stage('Push Images to Docker Hub') {
+
+        stage('Push Images to Docker Hub') {
             steps {
                 withCredentials([
                     usernamePassword(
@@ -73,27 +75,47 @@ pipeline {
                 ]) {
                     sh '''
                         set +x
-
                         echo "$DOCKERHUB_TOKEN" | docker login \
                             -u "$DOCKERHUB_USERNAME" \
                             --password-stdin
 
                         docker compose push backend frontend
-
                         docker logout
                     '''
                 }
             }
         }
-        stage('Deploy') {
-            steps {
-                sh 'docker compose up -d'
-            }
-        }
 
-        stage('Verify') {
+        stage('Azure VM Deploy') {
             steps {
-                sh 'docker compose ps'
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'azure-vm-ssh',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    ),
+                    string(credentialsId: 'mysql-root-password', variable: 'MYSQL_ROOT_PASSWORD'),
+                    string(credentialsId: 'jwt-secret', variable: 'JWT_SECRET')
+                ]) {
+                    sh '''
+                        set +x
+
+                        printf 'MYSQL_ROOT_PASSWORD=%s\\nJWT_SECRET=%s\\nCORS_ORIGIN=%s\\n' \
+                            "$MYSQL_ROOT_PASSWORD" \
+                            "$JWT_SECRET" \
+                            "http://$AZURE_HOST:5174" |
+
+                        ssh -i "$SSH_KEY" \
+                            -o StrictHostKeyChecking=accept-new \
+                            "$SSH_USER@$AZURE_HOST" \
+                            'cd ~/student-task-management-system &&
+                             umask 077 &&
+                             cat > .env &&
+                             docker compose pull &&
+                             docker compose up -d --no-build &&
+                             docker compose ps'
+                    '''
+                }
             }
         }
     }

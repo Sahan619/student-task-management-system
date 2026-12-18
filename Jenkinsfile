@@ -1,3 +1,4 @@
+
 pipeline {
     agent {
         label 'rootless-docker'
@@ -18,6 +19,51 @@ pipeline {
             steps {
                 git branch: 'main',
                     url: 'https://github.com/Sahan619/student-task-management-system.git'
+            }
+        }
+
+        stage('Terraform Init') {
+            steps {
+                dir('terraform') {
+                    withCredentials([
+                        string(credentialsId: 'azure-client-id', variable: 'ARM_CLIENT_ID'),
+                        string(credentialsId: 'azure-client-secret', variable: 'ARM_CLIENT_SECRET'),
+                        string(credentialsId: 'azure-tenant-id', variable: 'ARM_TENANT_ID'),
+                        string(credentialsId: 'azure-subscription-id', variable: 'ARM_SUBSCRIPTION_ID')
+                    ]) {
+                        sh '''
+                            export ARM_USE_AZUREAD=true
+                            terraform init -input=false
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Terraform Validate') {
+            steps {
+                dir('terraform') {
+                    sh 'terraform validate'
+                }
+            }
+        }
+
+        stage('Terraform Plan') {
+            steps {
+                dir('terraform') {
+                    withCredentials([
+                        string(credentialsId: 'azure-client-id', variable: 'ARM_CLIENT_ID'),
+                        string(credentialsId: 'azure-client-secret', variable: 'ARM_CLIENT_SECRET'),
+                        string(credentialsId: 'azure-tenant-id', variable: 'ARM_TENANT_ID'),
+                        string(credentialsId: 'azure-subscription-id', variable: 'ARM_SUBSCRIPTION_ID')
+                    ]) {
+                        sh '''
+                            export ARM_USE_AZUREAD=true
+                            terraform plan -input=false -out=tfplan
+                            terraform show tfplan
+                        '''
+                    }
+                }
             }
         }
 
@@ -86,6 +132,12 @@ pipeline {
             }
         }
 
+        stage('Deploy') {
+            steps {
+                sh 'docker compose up -d'
+            }
+        }
+
         stage('Azure VM Deploy') {
             steps {
                 withCredentials([
@@ -126,3 +178,4 @@ pipeline {
         }
     }
 }
+

@@ -1,3 +1,13 @@
 node_modules/
 .env
 agent.jar
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+*.backup
+crash.log
+crash.*.log
